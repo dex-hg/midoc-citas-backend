@@ -55,51 +55,53 @@ Frontend React
 - Módulo de doctor con perfil, agenda y citas en Supabase. Postgres registra
   el resultado de la atención y su auditoría en una transacción.
 
-## Pendiente
+## Registro e inicio de sesión
 
-### 1. Configuración de Supabase
+React se comunica con Flask para validar el DNI, iniciar la confirmación de
+correo y terminar el alta. Flask verifica la identidad en Supabase Auth.
+La función `registrar_cliente_verificado` vincula la cuenta de Auth con
+`public.usuario` y `public.cliente` en una transacción. En cada ingreso,
+Flask contrasta el DNI, la contraseña, el vínculo con Auth, el estado de la
+cuenta y el rol de MiDoc.
 
-Copiar `.env.example` a `.env` y configurar `SUPABASE_URL` y
-`SUPABASE_KEY`. Para Doctor, usar una clave secreta del servidor o la clave
-legada `service_role`. Mantenerla en el backend. Configurar `FRONTEND_URL` con
-el origen exacto desde el que React envía la sesión.
+Copia `.env.example` a `.env` y configura `SUPABASE_URL` y `SUPABASE_KEY`
+en el backend. Si esta última es pública, configura también
+`SUPABASE_SERVICE_ROLE_KEY`. Si es la clave secreta del servidor, Flask
+puede usarla para las operaciones administrativas. Puedes configurar
+`SUPABASE_AUTH_KEY` con una clave pública distinta para las llamadas a Auth.
 
-### 2. Repositories
+Para usar el correo habitual, ejecuta `python run.py`, configura el envío
+de confirmaciones en Supabase Auth y permite la URL `<FRONTEND_URL>/registro`
+en su lista de redirecciones. `FRONTEND_URL` debe coincidir con el origen de
+React. En el frontend, `VITE_API_URL` apunta a Flask si usas un origen
+distinto de `http://localhost:5000`.
 
-Implementar acceso real a Supabase comenzando por:
+### Ensayo para la presentación
 
-`app/repositories/usuario_repository.py`
+1. Inicia Flask en una terminal del backend con
+   `.\.venv\Scripts\python.exe -B -m tests.demo_registro --registro-directo`.
+   En otra terminal, dentro del frontend, ejecuta
+   `npm run dev -- --host localhost --strictPort`.
+2. Abre [Registro de MiDoc](http://localhost:5173/registro) y completa los
+   datos con un DNI de prueba que aún no esté registrado. En el paso 3,
+   escribe la misma contraseña en los dos campos y pulsa **Crear cuenta**.
+   Si tenías un formulario pendiente de un intento anterior, recarga el
+   registro para retomar el paso de la contraseña.
+3. Entra con el DNI y la contraseña que acabas de registrar. El ensayo
+   guarda el correo ingresado como contacto en Supabase Auth y usa un alias
+   de `@example.com` como identidad de acceso para la cuenta de prueba.
+4. Comprueba la persistencia desde el backend con
+   `.\.venv\Scripts\python.exe -B -m tests.demo_registro --verificar <DNI>`.
+   La consulta muestra los identificadores de usuario y cliente, el rol y el
+   correo de contacto del ensayo.
 
-Operaciones iniciales sugeridas:
+Para ensayar la confirmación por correo, inicia `tests.demo_registro` sin
+`--registro-directo`. El [buzón local](http://localhost:5000/demo/correo)
+muestra los enlaces para direcciones de `@example.com`. Los demás dominios
+usan el envío configurado en Supabase Auth.
 
-- buscar usuario por DNI
-- buscar usuario por correo
-- obtener usuario por ID
-- comprobar DNI existente
-- comprobar correo existente
-- registrar usuario
 
-Posteriormente implementar:
-
-- `consulta_repository.py`
-- `cita_repository.py`
-- `doctor_repository.py` ya implementa el acceso de Doctor.
-
-### 3. Auth
-
-Conectar `AuthService` con `UsuarioRepository` y Supabase Auth.
-
-Completar:
-
-- login real
-- validación de existencia del DNI
-- envío de código al correo
-- verificación del código
-- creación de cuenta
-
-No crear usuarios falsos o lógica hardcodeada para simular la base de datos.
-
-### 4. Servicios por rol
+## Servicios por rol
 
 Implementar progresivamente:
 
