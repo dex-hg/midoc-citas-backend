@@ -33,3 +33,6 @@ Thumbs.db
 # Archivos temporales
 *.tmp
 *.temp
+
+# Local docs
+*docs/
