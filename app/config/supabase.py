@@ -1,28 +1,33 @@
-
 import os
+
 from dotenv import load_dotenv
-from supabase import create_client, Client
+from supabase import Client, ClientOptions, create_client
+
 
 load_dotenv()
 
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+
+def _crear_cliente(clave: str | None) -> Client:
+    url = os.getenv("SUPABASE_URL")
+    if not url or not clave:
+        raise ValueError("Falta configurar la conexión a Supabase")
+
+    return create_client(
+        url,
+        clave,
+        ClientOptions(persist_session=False, auto_refresh_token=False),
+    )
 
 
 def get_supabase() -> Client:
-    if not SUPABASE_URL or not SUPABASE_KEY:
-        raise ValueError(
-            "Faltan las credenciales de Supabase en .env"
-        )
+    return _crear_cliente(os.getenv("SUPABASE_KEY"))
 
-    return create_client(SUPABASE_URL, SUPABASE_KEY)
+
+def get_supabase_auth() -> Client:
+    clave = os.getenv("SUPABASE_AUTH_KEY") or os.getenv("SUPABASE_KEY")
+    return _crear_cliente(clave)
+
 
 def get_supabase_admin() -> Client:
-    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-
-    if not SUPABASE_URL or not service_key:
-        raise ValueError(
-            "Falta la configuración administrativa de Supabase"
-        )
-
-    return create_client(SUPABASE_URL, service_key)
+    clave = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY")
+    return _crear_cliente(clave)
