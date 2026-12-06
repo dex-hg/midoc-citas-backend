@@ -2,7 +2,7 @@ import os
 
 from flask import Flask, jsonify
 from flask_cors import CORS
-
+from app.routes.pago_routes import pago_bp
 from app.routes.auth_routes import auth_bp
 from app.routes.cliente_routes import cliente_bp
 from app.routes.doctor_routes import doctor_bp
@@ -13,7 +13,7 @@ from app.routes.administrador_routes import administrador_bp
 
 def create_app():
     app = Flask(__name__)
-
+    
     frontend_url = os.getenv(
         "FRONTEND_URL",
         "http://localhost:5173"
@@ -33,6 +33,7 @@ def create_app():
     app.register_blueprint(doctor_bp)
     app.register_blueprint(recepcion_bp)
     app.register_blueprint(promotor_bp)
+    app.register_blueprint(pago_bp)
     app.register_blueprint(administrador_bp)
 
     @app.get("/api/health")

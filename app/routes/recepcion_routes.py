@@ -1,7 +1,8 @@
-from flask import Blueprint, jsonify
+from app.routes.personal_routes import crear_blueprint_personal
 
-recepcion_bp = Blueprint("recepcion", __name__, url_prefix="/api/recepcion")
 
-@recepcion_bp.get("/health")
-def health():
-    return jsonify({"modulo": "recepcion", "status": "ok"}), 200
+recepcion_bp = crear_blueprint_personal(
+    nombre="recepcion",
+    rol="RECEPCION",
+    es_recepcion=True
+)

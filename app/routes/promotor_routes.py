@@ -1,7 +1,7 @@
-from flask import Blueprint, jsonify
+from app.routes.personal_routes import crear_blueprint_personal
 
-promotor_bp = Blueprint("promotor", __name__, url_prefix="/api/promotor")
 
-@promotor_bp.get("/health")
-def health():
-    return jsonify({"modulo": "promotor", "status": "ok"}), 200
+promotor_bp = crear_blueprint_personal(
+    nombre="promotor",
+    rol="PROMOTOR_BCP"
+)

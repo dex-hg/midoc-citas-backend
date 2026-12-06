@@ -1,16 +1,19 @@
-
 from app.config.supabase import get_supabase_admin
 
 
 class UsuarioRepository:
 
+    CAMPOS = (
+        "id_usuario,dni,nombres,apellidos,"
+        "telefono,correo,auth_user_id,id_rol,activo"
+    )
+
     @staticmethod
     def buscar_por_dni(dni):
-        supabase = get_supabase_admin()
-
         respuesta = (
-            supabase.table("usuario")
-            .select("id_usuario, dni, correo, auth_user_id, id_rol")
+            get_supabase_admin()
+            .table("usuario")
+            .select(UsuarioRepository.CAMPOS)
             .eq("dni", dni)
             .limit(1)
             .execute()
@@ -20,12 +23,11 @@ class UsuarioRepository:
 
     @staticmethod
     def buscar_por_correo(correo):
-        supabase = get_supabase_admin()
-
         respuesta = (
-            supabase.table("usuario")
-            .select("id_usuario, correo")
-            .eq("correo", correo)
+            get_supabase_admin()
+            .table("usuario")
+            .select(UsuarioRepository.CAMPOS)
+            .eq("correo", correo.strip().lower())
             .limit(1)
             .execute()
         )
@@ -34,14 +36,39 @@ class UsuarioRepository:
 
     @staticmethod
     def buscar_por_auth_id(auth_user_id):
-        supabase = get_supabase_admin()
-
         respuesta = (
-            supabase.table("usuario")
-            .select("id_usuario, id_rol, auth_user_id")
-            .eq("auth_user_id", auth_user_id)
+            get_supabase_admin()
+            .table("usuario")
+            .select(UsuarioRepository.CAMPOS)
+            .eq("auth_user_id", str(auth_user_id))
             .limit(1)
             .execute()
         )
 
         return respuesta.data[0] if respuesta.data else None
+
+    @staticmethod
+    def buscar_por_id(id_usuario):
+        respuesta = (
+            get_supabase_admin()
+            .table("usuario")
+            .select(UsuarioRepository.CAMPOS)
+            .eq("id_usuario", id_usuario)
+            .limit(1)
+            .execute()
+        )
+
+        return respuesta.data[0] if respuesta.data else None
+
+    @staticmethod
+    def obtener_rol(id_rol):
+        respuesta = (
+            get_supabase_admin()
+            .table("rol")
+            .select("nombre")
+            .eq("id_rol", id_rol)
+            .single()
+            .execute()
+        )
+
+        return respuesta.data["nombre"]
