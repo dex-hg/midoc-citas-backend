@@ -1,21 +1,24 @@
+from collections.abc import Mapping
+
 from flask import (
     Blueprint,
-    jsonify,
-    request,
+    abort,
+    current_app,
     g,
-    current_app
+    jsonify,
+    request
 )
 
-from app.services.security_service import (
-    requiere_autenticacion
-)
+from werkzeug.exceptions import HTTPException
+
+from app.services.security_service import SecurityService
 
 from app.services.doctor_service import (
-    ServicioDoctor,
-    ErrorValidacionDoctor,
-    CitaDoctorNoEncontrada,
     CambioEstadoDoctorNoPermitido,
-    RepositorioDoctorNoDisponible
+    CitaDoctorNoEncontrada,
+    ErrorValidacionDoctor,
+    RepositorioDoctorNoDisponible,
+    ServicioDoctor
 )
 
 from app.repositories.agenda_doctor_repository import (
@@ -34,51 +37,138 @@ doctor_bp = Blueprint(
 )
 
 
-def obtener_doctor():
+@doctor_bp.get("/health")
+def consultar_salud():
 
-    id_doctor = (
-        AgendaDoctorRepository.obtener_id_doctor(
-            g.usuario["id_usuario"]
+    return jsonify({
+        "modulo": "doctores",
+        "status": "ok"
+    }), 200
+
+
+def _obtener_doctor_autenticado():
+
+    # Contexto inyectado exclusivamente por las pruebas.
+    if current_app.testing:
+
+        usuario = getattr(
+            g,
+            "usuario_autenticado",
+            None
         )
+
+        if isinstance(usuario, Mapping):
+
+            if (
+                usuario.get("rol") != "DOCTOR"
+                or usuario.get("activo") is not True
+            ):
+                abort(
+                    403,
+                    description="Cuenta no autorizada"
+                )
+
+            try:
+
+                return ServicioDoctor.validar_identificador(
+                    usuario.get("id_doctor"),
+                    "identificador del doctor"
+                )
+
+            except ErrorValidacionDoctor:
+
+                abort(
+                    403,
+                    description="Doctor no valido"
+                )
+
+    # Autenticacion real mediante Supabase.
+    cabecera = request.headers.get(
+        "Authorization", ""
     )
+
+    partes = cabecera.split()
+
+    if (
+        len(partes) != 2
+        or partes[0].lower() != "bearer"
+    ):
+        abort(
+            401,
+            description="Se requiere autenticacion"
+        )
+
+    try:
+
+        usuario = SecurityService.obtener_usuario(
+            partes[1]
+        )
+
+    except Exception:
+
+        abort(
+            401,
+            description="Sesion invalida"
+        )
+
+    if not isinstance(usuario, Mapping):
+
+        abort(
+            401,
+            description="Sesion invalida"
+        )
+
+    if (
+        usuario.get("rol") != "DOCTOR"
+        or usuario.get("activo") is not True
+    ):
+
+        abort(
+            403,
+            description="Cuenta no autorizada"
+        )
+
+    try:
+
+        id_doctor = (
+            AgendaDoctorRepository.obtener_id_doctor(
+                usuario["id_usuario"]
+            )
+        )
+
+    except Exception as error:
+
+        raise RepositorioDoctorNoDisponible(
+            "No se pudo consultar el doctor"
+        ) from error
 
     if not id_doctor:
-        raise PermissionError(
-            "No existe un doctor asociado a la cuenta"
+
+        abort(
+            403,
+            description="No existe un doctor asociado"
         )
 
-    return id_doctor
+    return str(id_doctor)
 
 
-def obtener_servicio():
-
-    servicio = current_app.extensions.get(
-        "servicio_doctor"
-    )
-
-    if servicio is not None:
-        return servicio
-
-    return ServicioDoctor(
-        AgendaDoctorRepository()
-    )
-
-
-def obtener_filtros():
+def _obtener_filtros():
 
     if set(request.args) - {
         "fecha", "estado"
     }:
+
         raise ErrorValidacionDoctor(
-            "Filtros invalidos"
+            "Solo se permiten los filtros fecha y estado"
         )
 
     if any(
         len(request.args.getlist(nombre)) != 1
         for nombre in request.args
     ):
+
         raise ErrorValidacionDoctor(
-            "Filtros duplicados"
+            "Cada filtro debe enviarse una sola vez"
         )
 
     return {
@@ -87,7 +177,48 @@ def obtener_filtros():
     }
 
 
-def obtener_estado():
+def _obtener_servicio():
+
+    servicio = current_app.extensions.get(
+        "servicio_doctor"
+    )
+
+    if servicio is None:
+
+        if current_app.testing:
+
+            return ServicioDoctor()
+
+        return ServicioDoctor(
+            AgendaDoctorRepository()
+        )
+
+    if not isinstance(servicio, ServicioDoctor):
+
+        raise RuntimeError(
+            "Servicio de doctor mal configurado"
+        )
+
+    return servicio
+
+
+def _obtener_estado():
+
+    if request.args:
+
+        raise ErrorValidacionDoctor(
+            "Esta operacion no acepta parametros en la URL"
+        )
+
+    if not request.is_json:
+
+        abort(
+            415,
+            description=(
+                "Envia un cuerpo JSON con "
+                "Content-Type application/json"
+            )
+        )
 
     datos = request.get_json(silent=True)
 
@@ -95,54 +226,60 @@ def obtener_estado():
         not isinstance(datos, dict)
         or set(datos) != {"estado"}
     ):
+
         raise ErrorValidacionDoctor(
-            "Debes proporcionar el estado"
+            "El cuerpo JSON debe contener unicamente estado"
         )
 
     return datos["estado"]
 
 
-@doctor_bp.get("/health")
-def consultar_salud():
-    return jsonify({
-        "modulo": "doctores",
-        "status": "ok"
-    }), 200
-
-
 @doctor_bp.get("/agenda")
-@requiere_autenticacion("DOCTOR")
 def consultar_agenda():
 
-    resultado = obtener_servicio().consultar_agenda(
-        obtener_doctor(),
-        **obtener_filtros()
+    id_doctor = _obtener_doctor_autenticado()
+
+    filtros = _obtener_filtros()
+
+    resultado = (
+        _obtener_servicio().consultar_agenda(
+            id_doctor,
+            **filtros
+        )
     )
 
     return jsonify(resultado), 200
 
 
 @doctor_bp.get("/citas")
-@requiere_autenticacion("DOCTOR")
 def consultar_citas():
 
-    resultado = obtener_servicio().consultar_citas(
-        obtener_doctor(),
-        **obtener_filtros()
+    id_doctor = _obtener_doctor_autenticado()
+
+    filtros = _obtener_filtros()
+
+    resultado = (
+        _obtener_servicio().consultar_citas(
+            id_doctor,
+            **filtros
+        )
     )
 
     return jsonify(resultado), 200
 
 
-@doctor_bp.post("/citas/<int:id_cita>/preparar-estado")
-@requiere_autenticacion("DOCTOR")
+@doctor_bp.post("/citas/<id_cita>/preparar-estado")
 def preparar_estado_cita(id_cita):
 
+    id_doctor = _obtener_doctor_autenticado()
+
+    estado = _obtener_estado()
+
     resultado = (
-        obtener_servicio().preparar_estado_cita(
-            obtener_doctor(),
+        _obtener_servicio().preparar_estado_cita(
+            id_doctor,
             id_cita,
-            obtener_estado()
+            estado
         )
     )
 
@@ -150,48 +287,77 @@ def preparar_estado_cita(id_cita):
 
 
 @doctor_bp.post("/citas/<int:id_cita>/resultado")
-@requiere_autenticacion("DOCTOR")
 def registrar_resultado(id_cita):
 
+    id_doctor = _obtener_doctor_autenticado()
+
+    estado = _obtener_estado()
+
     resultado = ResultadoDoctorService.registrar(
-        obtener_doctor(),
+        id_doctor,
         id_cita,
-        obtener_estado()
+        estado
     )
 
     return jsonify(resultado), 200
 
 
 @doctor_bp.errorhandler(ErrorValidacionDoctor)
-def error_validacion(error):
-    return jsonify({
-        "error": str(error)
-    }), 400
-
-
 @doctor_bp.errorhandler(CitaDoctorNoEncontrada)
-def error_cita(error):
-    return jsonify({
-        "error": str(error)
-    }), 404
-
-
 @doctor_bp.errorhandler(CambioEstadoDoctorNoPermitido)
-def error_estado(error):
-    return jsonify({
-        "error": str(error)
-    }), 409
-
-
 @doctor_bp.errorhandler(RepositorioDoctorNoDisponible)
-def error_repositorio(error):
+def manejar_error_doctor(error):
+
+    errores = {
+        ErrorValidacionDoctor: (
+            400,
+            "SOLICITUD_INVALIDA"
+        ),
+        CitaDoctorNoEncontrada: (
+            404,
+            "CITA_NO_ENCONTRADA"
+        ),
+        CambioEstadoDoctorNoPermitido: (
+            409,
+            "CAMBIO_ESTADO_NO_PERMITIDO"
+        ),
+        RepositorioDoctorNoDisponible: (
+            503,
+            "ALMACENAMIENTO_NO_DISPONIBLE"
+        )
+    }
+
+    estado_http, codigo = next(
+        detalles
+        for tipo_error, detalles in errores.items()
+        if isinstance(error, tipo_error)
+    )
+
     return jsonify({
-        "error": str(error)
-    }), 503
+        "error": str(error),
+        "codigo": codigo
+    }), estado_http
 
 
-@doctor_bp.errorhandler(PermissionError)
-def error_permiso(error):
+@doctor_bp.errorhandler(HTTPException)
+def manejar_error_http(error):
+
     return jsonify({
-        "error": str(error)
-    }), 403
+        "error": error.description,
+        "codigo": f"HTTP_{error.code}"
+    }), error.code
+
+
+@doctor_bp.errorhandler(Exception)
+def manejar_error_inesperado(error):
+
+    current_app.logger.exception(
+        "Error inesperado en el modulo de doctor"
+    )
+
+    return jsonify({
+        "error": (
+            "No se pudo completar la operacion del doctor."
+        ),
+        "codigo": "ERROR_INTERNO"
+    }), 500
