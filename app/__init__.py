@@ -10,7 +10,7 @@ from app.routes.recepcion_routes import recepcion_bp
 from app.routes.promotor_routes import promotor_bp
 from app.routes.administrador_routes import administrador_bp
 from app.routes.cuenta_routes import cuenta_bp
-
+from app.routes.historial_routes import historial_bp
 def create_app():
     app = Flask(__name__)
     
@@ -27,7 +27,7 @@ def create_app():
             }
         }
     )
-
+    
     app.register_blueprint(auth_bp)
     app.register_blueprint(cliente_bp)
     app.register_blueprint(doctor_bp)
@@ -36,6 +36,7 @@ def create_app():
     app.register_blueprint(pago_bp)
     app.register_blueprint(administrador_bp)
     app.register_blueprint(cuenta_bp)
+    app.register_blueprint(historial_bp)
     @app.get("/api/health")
     def health():
         return jsonify({
