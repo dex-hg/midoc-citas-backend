@@ -9,6 +9,25 @@ class AdministradorRepository:
         "auth_user_id,rol(nombre)"
     )
 
+    # ==========================================
+    # DASHBOARD ADMINISTRATIVO
+    # ==========================================
+
+    @staticmethod
+    def obtener_dashboard():
+        resultado = (
+            get_supabase_admin()
+            .rpc("obtener_dashboard_administrador", {})
+            .execute()
+        ).data
+
+        if not isinstance(resultado, dict):
+            raise RuntimeError(
+                "Respuesta inválida del dashboard."
+            )
+
+        return resultado
+
     @staticmethod
     def contar(tabla, filtros=None):
         consulta = (
@@ -21,6 +40,10 @@ class AdministradorRepository:
             consulta = consulta.eq(campo, valor)
 
         return consulta.execute().count or 0
+
+    # ==========================================
+    # GESTIÓN DE USUARIOS
+    # ==========================================
 
     @staticmethod
     def listar_usuarios():
@@ -58,6 +81,10 @@ class AdministradorRepository:
 
         return datos[0]["id_rol"] if datos else None
 
+    # ==========================================
+    # GESTIÓN DEL PERSONAL
+    # ==========================================
+
     @staticmethod
     def crear_personal(datos):
         return (
@@ -76,6 +103,10 @@ class AdministradorRepository:
             .execute()
         ).data
 
+    # ==========================================
+    # GESTIÓN DE DOCTORES
+    # ==========================================
+
     @staticmethod
     def listar_doctores():
         return (
@@ -89,6 +120,10 @@ class AdministradorRepository:
             .order("id_doctor")
             .execute()
         ).data
+
+    # ==========================================
+    # GESTIÓN DE HORARIOS MÉDICOS
+    # ==========================================
 
     @staticmethod
     def listar_horarios():
@@ -108,6 +143,10 @@ class AdministradorRepository:
             .rpc("guardar_horario_administrativo", datos)
             .execute()
         ).data
+
+    # ==========================================
+    # INFRAESTRUCTURA MÉDICA
+    # ==========================================
 
     @staticmethod
     def listar_especialidades():
