@@ -8,6 +8,7 @@ from app.config.supabase import (
 )
 
 from app.config.permisos import obtener_perfiles
+from app.config.rendimiento import medir
 
 
 class SecurityService:
@@ -15,7 +16,15 @@ class SecurityService:
     @staticmethod
     def obtener_usuario(token):
 
-        respuesta = get_supabase().auth.get_user(token)
+        # ==========================================
+        # VALIDACIÓN DEL TOKEN
+        # ==========================================
+
+        with medir("auth.token"):
+
+            respuesta = get_supabase().auth.get_user(
+                token
+            )
 
         auth_user = respuesta.user
 
@@ -24,30 +33,42 @@ class SecurityService:
 
         admin = get_supabase_admin()
 
-        respuesta_usuario = (
-            admin.table("usuario")
-            .select(
-                "id_usuario,dni,nombres,apellidos,"
-                "correo,telefono,id_rol,activo,auth_user_id"
+        # ==========================================
+        # CONSULTA DEL USUARIO
+        # ==========================================
+
+        with medir("auth.usuario"):
+
+            respuesta_usuario = (
+                admin.table("usuario")
+                .select(
+                    "id_usuario,dni,nombres,apellidos,"
+                    "correo,telefono,id_rol,activo,auth_user_id"
+                )
+                .eq("auth_user_id", str(auth_user.id))
+                .eq("activo", True)
+                .limit(1)
+                .execute()
             )
-            .eq("auth_user_id", str(auth_user.id))
-            .eq("activo", True)
-            .limit(1)
-            .execute()
-        )
 
         if not respuesta_usuario.data:
             return None
 
         usuario = respuesta_usuario.data[0]
 
-        respuesta_rol = (
-            admin.table("rol")
-            .select("nombre")
-            .eq("id_rol", usuario["id_rol"])
-            .single()
-            .execute()
-        )
+        # ==========================================
+        # CONSULTA DEL ROL
+        # ==========================================
+
+        with medir("auth.rol"):
+
+            respuesta_rol = (
+                admin.table("rol")
+                .select("nombre")
+                .eq("id_rol", usuario["id_rol"])
+                .single()
+                .execute()
+            )
 
         rol = respuesta_rol.data["nombre"]
 
@@ -57,6 +78,10 @@ class SecurityService:
 
         return usuario
 
+
+# ==========================================
+# DECORADOR DE AUTENTICACIÓN Y AUTORIZACIÓN
+# ==========================================
 
 def requiere_autenticacion(*roles):
 
@@ -79,11 +104,17 @@ def requiere_autenticacion(*roles):
                     "error": "Autenticacion requerida"
                 }), 401
 
+            # ======================================
+            # VALIDACIÓN DE IDENTIDAD
+            # ======================================
+
             try:
 
-                usuario = SecurityService.obtener_usuario(
-                    partes[1]
-                )
+                with medir("auth.identidad_total"):
+
+                    usuario = SecurityService.obtener_usuario(
+                        partes[1]
+                    )
 
             except Exception:
 
@@ -97,45 +128,57 @@ def requiere_autenticacion(*roles):
                     "error": "Sesion invalida o cuenta inactiva"
                 }), 401
 
-            rol_principal = usuario["rol_principal"]
-            perfiles = usuario["perfiles"]
+            # ======================================
+            # VALIDACIÓN DE PERMISOS
+            # ======================================
 
-            perfil_operativo = rol_principal
+            with medir("auth.permisos"):
 
-            if roles:
+                rol_principal = usuario["rol_principal"]
+                perfiles = usuario["perfiles"]
 
-                if rol_principal in roles:
+                perfil_operativo = rol_principal
 
-                    perfil_operativo = rol_principal
+                if roles:
 
-                elif (
-                    len(roles) == 1
-                    and roles[0] in perfiles
-                ):
+                    if rol_principal in roles:
 
-                    perfil_operativo = roles[0]
+                        perfil_operativo = rol_principal
 
-                else:
+                    elif (
+                        len(roles) == 1
+                        and roles[0] in perfiles
+                    ):
 
-                    return jsonify({
-                        "error": "No tienes permisos"
-                    }), 403
+                        perfil_operativo = roles[0]
+
+                    else:
+
+                        return jsonify({
+                            "error": "No tienes permisos"
+                        }), 403
+
+            # ======================================
+            # VALIDACIÓN DEL PERFIL CLIENTE
+            # ======================================
 
             if perfil_operativo == "CLIENTE":
 
                 try:
 
-                    cliente = (
-                        get_supabase_admin()
-                        .table("cliente")
-                        .select("id_cliente")
-                        .eq(
-                            "id_usuario",
-                            usuario["id_usuario"]
+                    with medir("auth.perfil_cliente"):
+
+                        cliente = (
+                            get_supabase_admin()
+                            .table("cliente")
+                            .select("id_cliente")
+                            .eq(
+                                "id_usuario",
+                                usuario["id_usuario"]
+                            )
+                            .limit(1)
+                            .execute()
                         )
-                        .limit(1)
-                        .execute()
-                    )
 
                     if not cliente.data:
 
@@ -157,7 +200,13 @@ def requiere_autenticacion(*roles):
 
             g.usuario = usuario
 
-            return funcion(*args, **kwargs)
+            # ======================================
+            # EJECUCIÓN DEL ENDPOINT
+            # ======================================
+
+            with medir("endpoint.ejecucion"):
+
+                return funcion(*args, **kwargs)
 
         return wrapper
 
