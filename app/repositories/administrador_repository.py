@@ -3,9 +3,14 @@ from app.config.supabase import get_supabase_admin
 
 class AdministradorRepository:
 
+    CAMPOS_USUARIO = (
+        "id_usuario,id_rol,dni,nombres,apellidos,"
+        "correo,telefono,activo,fecha_registro,"
+        "auth_user_id,rol(nombre)"
+    )
+
     @staticmethod
     def contar(tabla, filtros=None):
-
         consulta = (
             get_supabase_admin()
             .table(tabla)
@@ -19,27 +24,65 @@ class AdministradorRepository:
 
     @staticmethod
     def listar_usuarios():
-
         return (
             get_supabase_admin()
             .table("usuario")
-            .select(
-                "id_usuario,dni,nombres,apellidos,"
-                "correo,telefono,activo,"
-                "fecha_registro,rol(nombre)"
-            )
+            .select(AdministradorRepository.CAMPOS_USUARIO)
             .order("id_usuario")
             .execute()
         ).data
 
     @staticmethod
-    def listar_doctores():
+    def obtener_usuario(id_usuario):
+        datos = (
+            get_supabase_admin()
+            .table("usuario")
+            .select(AdministradorRepository.CAMPOS_USUARIO)
+            .eq("id_usuario", id_usuario)
+            .limit(1)
+            .execute()
+        ).data
 
+        return datos[0] if datos else None
+
+    @staticmethod
+    def obtener_rol(nombre):
+        datos = (
+            get_supabase_admin()
+            .table("rol")
+            .select("id_rol")
+            .eq("nombre", nombre)
+            .limit(1)
+            .execute()
+        ).data
+
+        return datos[0]["id_rol"] if datos else None
+
+    @staticmethod
+    def crear_personal(datos):
+        return (
+            get_supabase_admin()
+            .rpc("crear_personal_administrativo", datos)
+            .execute()
+        ).data
+
+    @staticmethod
+    def actualizar_usuario(id_usuario, datos):
+        return (
+            get_supabase_admin()
+            .table("usuario")
+            .update(datos)
+            .eq("id_usuario", id_usuario)
+            .execute()
+        ).data
+
+    @staticmethod
+    def listar_doctores():
         return (
             get_supabase_admin()
             .table("doctor")
             .select(
-                "id_doctor,id_usuario,"
+                "id_doctor,id_usuario,id_especialidad,id_sede,"
                 "usuario(nombres,apellidos,activo),"
                 "especialidad(nombre),sede(nombre)"
             )
@@ -49,7 +92,6 @@ class AdministradorRepository:
 
     @staticmethod
     def listar_horarios():
-
         return (
             get_supabase_admin()
             .table("horario_medico")
@@ -60,8 +102,15 @@ class AdministradorRepository:
         ).data
 
     @staticmethod
-    def listar_especialidades():
+    def guardar_horario(datos):
+        return (
+            get_supabase_admin()
+            .rpc("guardar_horario_administrativo", datos)
+            .execute()
+        ).data
 
+    @staticmethod
+    def listar_especialidades():
         return (
             get_supabase_admin()
             .table("especialidad")
@@ -72,7 +121,6 @@ class AdministradorRepository:
 
     @staticmethod
     def listar_sedes():
-
         return (
             get_supabase_admin()
             .table("sede")
