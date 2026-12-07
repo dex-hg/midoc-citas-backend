@@ -11,13 +11,13 @@ class AuthService:
     @staticmethod
     def validar_dni(dni):
 
-        if dni is None:
+        if not isinstance(dni, str) or not dni.strip():
             return {
                 "valido": False,
                 "mensaje": "El DNI es obligatorio"
             }
 
-        dni = str(dni).strip()
+        dni = dni.strip()
 
         if not re.fullmatch(r"[0-9]{8}", dni):
             return {
@@ -41,13 +41,37 @@ class AuthService:
 
         correo = correo.strip().lower()
 
-        if not re.fullmatch(
-            r"[^@\s]+@[^@\s]+\.[^@\s]+",
-            correo
+        if (
+            len(correo) > 254
+            or not re.fullmatch(
+                r"[^@\s]+@[^@\s]+\.[^@\s]+",
+                correo
+            )
         ):
             return {
                 "valido": False,
                 "mensaje": "Correo electrónico inválido"
+            }
+
+        dominio = correo.rsplit("@", 1)[-1]
+
+        if (
+            dominio.endswith((
+                ".example",
+                ".invalid",
+                ".test",
+                ".localhost"
+            ))
+            or dominio in (
+                "example.com",
+                "example.org",
+                "example.net",
+                "localhost"
+            )
+        ):
+            return {
+                "valido": False,
+                "mensaje": "Ingresa un correo electrónico válido"
             }
 
         return {
@@ -68,7 +92,41 @@ class AuthService:
             return {
                 "valido": False,
                 "mensaje": (
-                    "La contraseña debe tener al menos 8 caracteres"
+                    "La contraseña debe tener al menos "
+                    "8 caracteres"
+                )
+            }
+
+        if len(password.encode("utf-8")) > 72:
+            return {
+                "valido": False,
+                "mensaje": "La contraseña es demasiado larga"
+            }
+
+        if not re.search(r"[A-Z]", password):
+            return {
+                "valido": False,
+                "mensaje": (
+                    "La contraseña debe contener "
+                    "una letra mayúscula"
+                )
+            }
+
+        if not re.search(r"[a-z]", password):
+            return {
+                "valido": False,
+                "mensaje": (
+                    "La contraseña debe contener "
+                    "una letra minúscula"
+                )
+            }
+
+        if not re.search(r"[0-9]", password):
+            return {
+                "valido": False,
+                "mensaje": (
+                    "La contraseña debe contener "
+                    "al menos un número"
                 )
             }
 
@@ -79,7 +137,8 @@ class AuthService:
 
     @staticmethod
     def obtener_perfiles_por_rol(rol):
-        return obtener_perfiles(rol)
+
+        return list(obtener_perfiles(rol))
 
     @staticmethod
     def obtener_estado_registro(dni):
@@ -90,16 +149,19 @@ class AuthService:
             return resultado
 
         usuario = UsuarioRepository.buscar_por_dni(
-            str(dni).strip()
+            dni.strip()
         )
 
         if usuario is None:
+
             estado = "CLIENTE_NUEVO"
 
         elif usuario.get("auth_user_id"):
+
             estado = "CUENTA_ACTIVA"
 
         else:
+
             estado = "CLIENTE_PREEXISTENTE"
 
         return {
@@ -110,7 +172,9 @@ class AuthService:
     @staticmethod
     def enviar_codigo_registro(correo, contrasena):
 
-        resultado_correo = AuthService.validar_correo(correo)
+        resultado_correo = AuthService.validar_correo(
+            correo
+        )
 
         if not resultado_correo["valido"]:
             return resultado_correo
@@ -131,7 +195,7 @@ class AuthService:
 
         supabase = get_supabase()
 
-        supabase.auth.sign_up({
+        respuesta = supabase.auth.sign_up({
             "email": correo,
             "password": contrasena,
             "options": {
@@ -141,11 +205,30 @@ class AuthService:
             }
         })
 
+        # El registro exige confirmación por correo.
+        # No se debe entregar una sesión inmediata.
+
+        if respuesta.session is not None:
+
+            try:
+                supabase.auth.sign_out()
+            except Exception:
+                pass
+
+            return {
+                "valido": False,
+                "mensaje": (
+                    "No se pudo iniciar la verificación "
+                    "del correo electrónico"
+                )
+            }
+
         return {
             "valido": True,
             "mensaje": (
-                "Revisa tu correo electrónico. "
-                "Te enviamos un enlace para confirmar "
-                "tu cuenta MiDoc."
+                "Si el correo permite continuar con el "
+                "registro, recibirás un enlace de confirmación. "
+                "Si ya confirmaste tu correo, selecciona "
+                "'Ya confirmé mi correo'."
             )
         }
