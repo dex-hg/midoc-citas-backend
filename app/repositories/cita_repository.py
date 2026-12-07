@@ -1,10 +1,25 @@
+from flask import g, has_request_context
+
 from app.config.supabase import get_supabase_admin
 
 
 class CitaRepository:
 
     @staticmethod
+    def opera_como_cliente():
+
+        if not has_request_context():
+            return False
+
+        usuario = getattr(g, "usuario", {})
+
+        return (
+            usuario.get("perfil_operativo") == "CLIENTE"
+        )
+
+    @staticmethod
     def buscar_por_id(id_cita):
+
         respuesta = (
             get_supabase_admin()
             .table("cita")
@@ -75,18 +90,25 @@ class CitaRepository:
         motivo=None
     ):
 
+        parametros = {
+            "p_id_cita": id_cita,
+            "p_id_usuario": id_usuario,
+            "p_fecha_nueva": fecha_nueva,
+            "p_motivo": motivo
+        }
+
+        if CitaRepository.opera_como_cliente():
+
+            funcion = "reprogramar_cita_cliente"
+
+        else:
+
+            funcion = "reprogramar_cita"
+            parametros["p_causa"] = causa
+
         respuesta = (
             get_supabase_admin()
-            .rpc(
-                "reprogramar_cita",
-                {
-                    "p_id_cita": id_cita,
-                    "p_id_usuario": id_usuario,
-                    "p_fecha_nueva": fecha_nueva,
-                    "p_causa": causa,
-                    "p_motivo": motivo
-                }
-            )
+            .rpc(funcion, parametros)
             .execute()
         )
 
@@ -99,10 +121,17 @@ class CitaRepository:
         id_usuario,
         fecha_inicio
     ):
+
+        funcion = (
+            "agendar_cita_cliente"
+            if CitaRepository.opera_como_cliente()
+            else "agendar_cita"
+        )
+
         return (
             get_supabase_admin()
             .rpc(
-                "agendar_cita",
+                funcion,
                 {
                     "p_id_consulta": id_consulta,
                     "p_id_doctor": id_doctor,
@@ -120,16 +149,24 @@ class CitaRepository:
         causa,
         motivo=None
     ):
+
+        parametros = {
+            "p_id_cita": id_cita,
+            "p_id_usuario": id_usuario,
+            "p_motivo": motivo
+        }
+
+        if CitaRepository.opera_como_cliente():
+
+            funcion = "cancelar_cita_cliente"
+
+        else:
+
+            funcion = "cancelar_cita"
+            parametros["p_causa"] = causa
+
         return (
             get_supabase_admin()
-            .rpc(
-                "cancelar_cita",
-                {
-                    "p_id_cita": id_cita,
-                    "p_id_usuario": id_usuario,
-                    "p_causa": causa,
-                    "p_motivo": motivo
-                }
-            )
+            .rpc(funcion, parametros)
             .execute()
         ).data

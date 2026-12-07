@@ -1,8 +1,8 @@
-
 import os
 import re
 
 from app.config.supabase import get_supabase
+from app.config.permisos import obtener_perfiles
 from app.repositories.usuario_repository import UsuarioRepository
 
 
@@ -10,6 +10,7 @@ class AuthService:
 
     @staticmethod
     def validar_dni(dni):
+
         if dni is None:
             return {
                 "valido": False,
@@ -31,6 +32,7 @@ class AuthService:
 
     @staticmethod
     def validar_correo(correo):
+
         if not isinstance(correo, str) or not correo.strip():
             return {
                 "valido": False,
@@ -55,6 +57,7 @@ class AuthService:
 
     @staticmethod
     def validar_password(password):
+
         if not isinstance(password, str) or not password:
             return {
                 "valido": False,
@@ -76,33 +79,11 @@ class AuthService:
 
     @staticmethod
     def obtener_perfiles_por_rol(rol):
-        perfiles = {
-            "ADMINISTRADOR": [
-                "ADMINISTRADOR",
-                "RECEPCION",
-                "CLIENTE"
-            ],
-            "DOCTOR": [
-                "DOCTOR",
-                "CLIENTE"
-            ],
-            "RECEPCION": [
-                "RECEPCION",
-                "CLIENTE"
-            ],
-            "PROMOTOR_BCP": [
-                "PROMOTOR_BCP",
-                "CLIENTE"
-            ],
-            "CLIENTE": [
-                "CLIENTE"
-            ]
-        }
-
-        return perfiles.get(rol, [])
+        return obtener_perfiles(rol)
 
     @staticmethod
     def obtener_estado_registro(dni):
+
         resultado = AuthService.validar_dni(dni)
 
         if not resultado["valido"]:
@@ -114,8 +95,10 @@ class AuthService:
 
         if usuario is None:
             estado = "CLIENTE_NUEVO"
+
         elif usuario.get("auth_user_id"):
             estado = "CUENTA_ACTIVA"
+
         else:
             estado = "CLIENTE_PREEXISTENTE"
 
@@ -126,6 +109,7 @@ class AuthService:
 
     @staticmethod
     def enviar_codigo_registro(correo, contrasena):
+
         resultado_correo = AuthService.validar_correo(correo)
 
         if not resultado_correo["valido"]:

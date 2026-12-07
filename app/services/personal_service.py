@@ -49,9 +49,20 @@ class PersonalService:
         ):
             raise ValueError("Precio invalido")
 
+        perfil = usuario.get(
+            "perfil_operativo",
+            usuario["rol"]
+        )
+
+        if perfil not in (
+            "PROMOTOR_BCP",
+            "RECEPCION"
+        ):
+            raise ValueError("Perfil no autorizado")
+
         canal = (
             "BCP"
-            if usuario["rol"] == "PROMOTOR_BCP"
+            if perfil == "PROMOTOR_BCP"
             else "CLINICA"
         )
 
@@ -64,8 +75,20 @@ class PersonalService:
 
     @staticmethod
     def confirmar_pago(usuario, id_consulta):
+
+        perfil = usuario.get(
+            "perfil_operativo",
+            usuario["rol"]
+        )
+
+        if perfil not in (
+            "RECEPCION",
+            "ADMINISTRADOR"
+        ):
+            raise ValueError("Perfil no autorizado")
+
         return PersonalRepository.confirmar_pago(
-            id_consulta,
+            PersonalService.validar_id(id_consulta),
             usuario["id_usuario"]
         )
 
@@ -126,6 +149,7 @@ class PersonalService:
 
     @staticmethod
     def agendar(usuario, data):
+
         return CitaRepository.agendar(
             PersonalService.validar_id(
                 data.get("idConsulta")
@@ -145,17 +169,36 @@ class PersonalService:
         causa = data.get("causa", "CLIENTE")
         motivo = data.get("motivo")
 
-        if causa not in ("CLIENTE", "CLINICA", "PERSONAL"):
+        perfil = usuario.get(
+            "perfil_operativo",
+            usuario["rol"]
+        )
+
+        if causa not in (
+            "CLIENTE",
+            "CLINICA",
+            "PERSONAL"
+        ):
             raise ValueError("Causa invalida")
 
+        if perfil not in (
+            "PROMOTOR_BCP",
+            "RECEPCION",
+            "ADMINISTRADOR"
+        ):
+            raise ValueError("Perfil no autorizado")
+
         if (
-            usuario["rol"] == "PROMOTOR_BCP"
+            perfil == "PROMOTOR_BCP"
             and causa != "CLIENTE"
         ):
             raise ValueError("Causa no autorizada")
 
         if motivo is not None and not isinstance(motivo, str):
             raise ValueError("Motivo invalido")
+
+        if motivo is not None:
+            motivo = motivo.strip() or None
 
         return causa, motivo
 
@@ -167,7 +210,7 @@ class PersonalService:
         )
 
         return CitaRepository.reprogramar(
-            id_cita,
+            PersonalService.validar_id(id_cita),
             usuario["id_usuario"],
             PersonalService.validar_fecha(
                 data.get("fechaNueva")
@@ -184,7 +227,7 @@ class PersonalService:
         )
 
         return CitaRepository.cancelar(
-            id_cita,
+            PersonalService.validar_id(id_cita),
             usuario["id_usuario"],
             causa,
             motivo
@@ -197,6 +240,9 @@ class PersonalService:
             dia = date.fromisoformat(fecha)
         except (TypeError, ValueError):
             raise ValueError("Fecha invalida")
+
+        if id_sede is not None:
+            id_sede = PersonalService.validar_id(id_sede)
 
         inicio = datetime(
             dia.year,

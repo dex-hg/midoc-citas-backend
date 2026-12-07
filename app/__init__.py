@@ -1,7 +1,8 @@
 import os
-
+from app.routes.sesion_routes import sesion_bp
 from flask import Flask, jsonify
 from flask_cors import CORS
+from app.routes.logout_routes import logout_bp
 from app.routes.pago_routes import pago_bp
 from app.routes.auth_routes import auth_bp
 from app.routes.cliente_routes import cliente_bp
@@ -37,6 +38,8 @@ def create_app():
     app.register_blueprint(administrador_bp)
     app.register_blueprint(cuenta_bp)
     app.register_blueprint(historial_bp)
+    app.register_blueprint(sesion_bp)
+    app.register_blueprint(logout_bp)
     @app.get("/api/health")
     def health():
         return jsonify({

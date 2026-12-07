@@ -2,6 +2,9 @@ from datetime import datetime
 
 from flask import Blueprint, jsonify, request, g
 
+from app.services.seguridad_cliente import (
+    requiere_titularidad
+)
 from app.services.security_service import (
     requiere_autenticacion
 )
@@ -184,6 +187,7 @@ def disponibilidad():
 
 @cliente_bp.post("/citas")
 @requiere_autenticacion("CLIENTE")
+@requiere_titularidad("consulta")
 def agendar():
 
     data = request.get_json(silent=True)
@@ -194,8 +198,14 @@ def agendar():
         }), 400
 
     try:
-        id_consulta = int(data["idConsulta"])
-        id_doctor = int(data["idDoctor"])
+        id_consulta = data["idConsulta"]
+        id_doctor = data["idDoctor"]
+
+        if (
+            type(id_consulta) is not int
+            or type(id_doctor) is not int
+        ):
+            raise ValueError()
 
         fecha = datetime.fromisoformat(
             data["fechaInicio"].replace(
@@ -241,6 +251,7 @@ def agendar():
 
 @cliente_bp.post("/citas/<int:id_cita>/reprogramar")
 @requiere_autenticacion("CLIENTE")
+@requiere_titularidad("cita")
 def reprogramar(id_cita):
 
     data = request.get_json(silent=True)
@@ -297,6 +308,7 @@ def reprogramar(id_cita):
 
 @cliente_bp.post("/citas/<int:id_cita>/cancelar")
 @requiere_autenticacion("CLIENTE")
+@requiere_titularidad("cita")
 def cancelar(id_cita):
 
     data = request.get_json(silent=True)

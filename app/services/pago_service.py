@@ -12,7 +12,7 @@ from app.repositories.pago_repository import PagoRepository
 class PagoService:
 
     MAX_BYTES = 5 * 1024 * 1024
-    MAX_PIXELES = 20000000
+    MAX_PIXELES = 20_000_000
 
     @staticmethod
     def validar_voucher(archivo):
@@ -31,6 +31,7 @@ class PagoService:
             raise ValueError("El voucher supera los 5 MB")
 
         try:
+
             with Image.open(BytesIO(contenido)) as imagen:
 
                 if imagen.format not in (
@@ -67,7 +68,9 @@ class PagoService:
             raise
 
         except Exception:
-            raise ValueError("El voucher no es una imagen valida")
+            raise ValueError(
+                "El voucher no es una imagen valida"
+            )
 
     @staticmethod
     def confirmar_pago(
@@ -77,11 +80,28 @@ class PagoService:
         archivo
     ):
 
-        if usuario["rol"] != "PROMOTOR_BCP":
-            raise PermissionError("Operacion no autorizada")
+        perfil = usuario.get(
+            "perfil_operativo",
+            usuario["rol"]
+        )
+
+        if perfil != "PROMOTOR_BCP":
+            raise PermissionError(
+                "Operacion no autorizada"
+            )
+
+        if usuario["rol"] not in (
+            "PROMOTOR_BCP",
+            "ADMINISTRADOR"
+        ):
+            raise PermissionError(
+                "Operacion no autorizada"
+            )
 
         if not isinstance(numero_operacion, str):
-            raise ValueError("Numero de operacion obligatorio")
+            raise ValueError(
+                "Numero de operacion obligatorio"
+            )
 
         numero_operacion = numero_operacion.strip()
 
@@ -89,14 +109,18 @@ class PagoService:
             r"[A-Za-z0-9-]{1,50}",
             numero_operacion
         ):
-            raise ValueError("Numero de operacion invalido")
+            raise ValueError(
+                "Numero de operacion invalido"
+            )
 
         consulta = PagoRepository.obtener_consulta(
             id_consulta
         )
 
         if not consulta:
-            raise LookupError("Consulta no encontrada")
+            raise LookupError(
+                "Consulta no encontrada"
+            )
 
         compra = consulta["compra"]
 
@@ -105,22 +129,31 @@ class PagoService:
             or compra["registrado_por"]
             != usuario["id_usuario"]
         ):
-            raise PermissionError("Compra no autorizada")
+            raise PermissionError(
+                "Compra no autorizada"
+            )
 
         if consulta["estado_pago"] == "PAGADA":
-            raise ValueError("La consulta ya esta pagada")
+            raise ValueError(
+                "La consulta ya esta pagada"
+            )
 
         if consulta["estado_consulta"] not in (
-            "DISPONIBLE", "AGENDADA"
+            "DISPONIBLE",
+            "AGENDADA"
         ):
-            raise ValueError("Consulta no disponible")
+            raise ValueError(
+                "Consulta no disponible"
+            )
 
         hoy = datetime.now(
             timezone(timedelta(hours=-5))
         ).date().isoformat()
 
         if consulta["fecha_vencimiento"] < hoy:
-            raise ValueError("Consulta vencida")
+            raise ValueError(
+                "Consulta vencida"
+            )
 
         contenido = PagoService.validar_voucher(
             archivo
@@ -151,7 +184,9 @@ class PagoService:
         )
 
         if not evidencia:
-            raise LookupError("Consulta no encontrada")
+            raise LookupError(
+                "Consulta no encontrada"
+            )
 
         if usuario["rol"] == "PROMOTOR_BCP":
 
@@ -164,7 +199,8 @@ class PagoService:
                 )
 
         elif usuario["rol"] not in (
-            "RECEPCION", "ADMINISTRADOR"
+            "RECEPCION",
+            "ADMINISTRADOR"
         ):
             raise PermissionError(
                 "Operacion no autorizada"
@@ -175,7 +211,9 @@ class PagoService:
         evidencia.pop("compra", None)
 
         if not ruta:
-            raise LookupError("No existe voucher registrado")
+            raise LookupError(
+                "No existe voucher registrado"
+            )
 
         evidencia["voucherUrl"] = (
             PagoRepository.generar_url_temporal(ruta)
