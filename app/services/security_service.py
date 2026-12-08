@@ -37,13 +37,14 @@ class SecurityService:
         # CONSULTA DEL USUARIO
         # ==========================================
 
-        with medir("auth.usuario"):
+        with medir("auth.usuario_rol"):
 
             respuesta_usuario = (
                 admin.table("usuario")
                 .select(
                     "id_usuario,dni,nombres,apellidos,"
-                    "correo,telefono,id_rol,activo,auth_user_id"
+                    "correo,telefono,id_rol,activo,auth_user_id,"
+                    "rol(nombre)"
                 )
                 .eq("auth_user_id", str(auth_user.id))
                 .eq("activo", True)
@@ -56,21 +57,16 @@ class SecurityService:
 
         usuario = respuesta_usuario.data[0]
 
-        # ==========================================
-        # CONSULTA DEL ROL
-        # ==========================================
+        # El rol llega en la misma consulta del usuario.
+        relacion_rol = usuario.get("rol")
 
-        with medir("auth.rol"):
+        if not isinstance(relacion_rol, dict):
+            return None
 
-            respuesta_rol = (
-                admin.table("rol")
-                .select("nombre")
-                .eq("id_rol", usuario["id_rol"])
-                .single()
-                .execute()
-            )
+        rol = relacion_rol.get("nombre")
 
-        rol = respuesta_rol.data["nombre"]
+        if not rol or not obtener_perfiles(rol):
+            return None
 
         usuario["rol"] = rol
         usuario["rol_principal"] = rol
