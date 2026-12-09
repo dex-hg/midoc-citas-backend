@@ -1,6 +1,6 @@
 import os
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 from app.config.rendimiento import configurar_rendimiento
@@ -48,6 +48,12 @@ def create_app():
             }
         }
     )
+
+    @app.after_request
+    def evitar_cache_http_autenticada(respuesta):
+        if request.headers.get("Authorization"):
+            respuesta.headers["Cache-Control"] = "private, no-store"
+        return respuesta
 
     # ==========================================
     # REGISTRO DE BLUEPRINTS

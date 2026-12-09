@@ -12,7 +12,7 @@ class PagoRepository:
             .select(
                 "id_consulta,estado_pago,"
                 "estado_consulta,fecha_vencimiento,"
-                "compra(canal,registrado_por)"
+                "numero_operacion,voucher_url,compra(canal,registrado_por)"
             )
             .eq("id_consulta", id_consulta)
             .limit(1)
@@ -59,7 +59,7 @@ class PagoRepository:
         return (
             get_supabase_admin()
             .rpc(
-                "confirmar_pago_bcp",
+                "midoc_confirmar_pago_bcp",
                 {
                     "p_id_consulta": id_consulta,
                     "p_id_usuario": id_usuario,

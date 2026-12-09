@@ -65,6 +65,12 @@ def crear_blueprint_personal(nombre, rol, es_recepcion=False):
             PersonalService.buscar_cliente(dni)
         )
 
+    @bp.post("/clientes")
+    @requiere_autenticacion(rol)
+    @manejar_errores
+    def crear_cliente():
+        return jsonify(PersonalService.crear_cliente(g.usuario, obtener_body())), 201
+
     @bp.post("/compras")
     @requiere_autenticacion(rol)
     @manejar_errores

@@ -72,3 +72,10 @@ class UsuarioRepository:
         )
 
         return respuesta.data["nombre"]
+
+    @staticmethod
+    def obtener_contexto_sesion(auth_id, session_id):
+        return get_supabase_admin().rpc(
+            "midoc_contexto_sesion",
+            {"p_auth_id": auth_id, "p_session_id": session_id},
+        ).execute().data

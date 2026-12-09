@@ -2,10 +2,11 @@ from functools import wraps
 
 from flask import request, jsonify, g
 
-from app.config.supabase import (
-    get_supabase,
-    get_supabase_admin
-)
+from jwt import InvalidTokenError, PyJWKClientError, PyJWKClientConnectionError
+from supabase_auth.errors import AuthApiError
+
+from app.config.jwt_supabase import verificar_identidad
+from app.repositories.usuario_repository import UsuarioRepository
 
 from app.config.permisos import obtener_perfiles
 from app.config.rendimiento import medir
@@ -14,63 +15,28 @@ from app.config.rendimiento import medir
 class SecurityService:
 
     @staticmethod
-    def obtener_usuario(token):
-
-        # ==========================================
-        # VALIDACIÓN DEL TOKEN
-        # ==========================================
+    def obtener_usuario(token, usuario_verificado=None):
 
         with medir("auth.token"):
-
-            respuesta = get_supabase().auth.get_user(
-                token
-            )
-
-        auth_user = respuesta.user
-
-        if not auth_user or not auth_user.email_confirmed_at:
-            return None
-
-        admin = get_supabase_admin()
-
-        # ==========================================
-        # CONSULTA DEL USUARIO
-        # ==========================================
+            auth_id, session_id = verificar_identidad(token, usuario_verificado)
 
         with medir("auth.usuario_rol"):
-
-            respuesta_usuario = (
-                admin.table("usuario")
-                .select(
-                    "id_usuario,dni,nombres,apellidos,"
-                    "correo,telefono,id_rol,activo,auth_user_id,"
-                    "rol(nombre)"
-                )
-                .eq("auth_user_id", str(auth_user.id))
-                .eq("activo", True)
-                .limit(1)
-                .execute()
+            usuario = UsuarioRepository.obtener_contexto_sesion(
+                auth_id, session_id
             )
 
-        if not respuesta_usuario.data:
+        if not usuario:
             return None
 
-        usuario = respuesta_usuario.data[0]
-
-        # El rol llega en la misma consulta del usuario.
-        relacion_rol = usuario.get("rol")
-
-        if not isinstance(relacion_rol, dict):
+        perfiles = obtener_perfiles(usuario["rol"])
+        if not perfiles:
             return None
 
-        rol = relacion_rol.get("nombre")
+        if usuario.get("id_cliente") is None and usuario["rol"] != "CLIENTE":
+            perfiles = [perfil for perfil in perfiles if perfil != "CLIENTE"]
 
-        if not rol or not obtener_perfiles(rol):
-            return None
-
-        usuario["rol"] = rol
-        usuario["rol_principal"] = rol
-        usuario["perfiles"] = obtener_perfiles(rol)
+        usuario["rol_principal"] = usuario["rol"]
+        usuario["perfiles"] = perfiles
 
         return usuario
 
@@ -112,11 +78,15 @@ def requiere_autenticacion(*roles):
                         partes[1]
                     )
 
+            except (InvalidTokenError, PyJWKClientError, AuthApiError) as error:
+                if isinstance(error, PyJWKClientConnectionError) or (
+                    isinstance(error, AuthApiError)
+                    and error.status not in (400, 401, 403, 404)
+                ):
+                    return jsonify({"error": "Autenticación no disponible"}), 503
+                return jsonify({"error": "Sesion invalida"}), 401
             except Exception:
-
-                return jsonify({
-                    "error": "No se pudo validar la sesion"
-                }), 401
+                return jsonify({"error": "No se pudo validar la sesion"}), 503
 
             if not usuario:
 
@@ -135,62 +105,19 @@ def requiere_autenticacion(*roles):
 
                 perfil_operativo = rol_principal
 
-                if roles:
+                solicitado = request.headers.get("X-MiDoc-Perfil")
+                if solicitado:
+                    perfil_operativo = solicitado
+                elif roles and rol_principal not in roles and len(roles) == 1:
+                    perfil_operativo = roles[0]
 
-                    if rol_principal in roles:
+                if perfil_operativo not in perfiles or (
+                    roles and perfil_operativo not in roles
+                ):
+                    return jsonify({"error": "No tienes permisos"}), 403
 
-                        perfil_operativo = rol_principal
-
-                    elif (
-                        len(roles) == 1
-                        and roles[0] in perfiles
-                    ):
-
-                        perfil_operativo = roles[0]
-
-                    else:
-
-                        return jsonify({
-                            "error": "No tienes permisos"
-                        }), 403
-
-            # ======================================
-            # VALIDACIÓN DEL PERFIL CLIENTE
-            # ======================================
-
-            if perfil_operativo == "CLIENTE":
-
-                try:
-
-                    with medir("auth.perfil_cliente"):
-
-                        cliente = (
-                            get_supabase_admin()
-                            .table("cliente")
-                            .select("id_cliente")
-                            .eq(
-                                "id_usuario",
-                                usuario["id_usuario"]
-                            )
-                            .limit(1)
-                            .execute()
-                        )
-
-                    if not cliente.data:
-
-                        return jsonify({
-                            "error": "Perfil cliente no disponible"
-                        }), 403
-
-                    usuario["id_cliente"] = (
-                        cliente.data[0]["id_cliente"]
-                    )
-
-                except Exception:
-
-                    return jsonify({
-                        "error": "No se pudo validar el perfil"
-                    }), 503
+                if perfil_operativo == "CLIENTE" and not usuario.get("id_cliente"):
+                    return jsonify({"error": "Perfil cliente no disponible"}), 403
 
             usuario["perfil_operativo"] = perfil_operativo
 

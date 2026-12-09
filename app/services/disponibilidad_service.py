@@ -36,11 +36,6 @@ class DisponibilidadService:
                 "No puedes seleccionar fechas pasadas"
             )
 
-        doctores = DoctorRepository.listar_doctores(
-            id_sede,
-            id_especialidad
-        )
-
         inicio_dia = datetime.combine(
             dia,
             time.min,
@@ -48,6 +43,11 @@ class DisponibilidadService:
         )
 
         fin_dia = inicio_dia + timedelta(days=1)
+
+        doctores = DoctorRepository.obtener_datos_disponibilidad(
+            id_sede, id_especialidad, dia.isoformat(),
+            inicio_dia.isoformat(), fin_dia.isoformat(),
+        )
 
         resultado = []
 
@@ -61,17 +61,8 @@ class DisponibilidadService:
                 ]
             )
 
-            horarios = DoctorRepository.obtener_horarios(
-                id_doctor,
-                dia.isoformat(),
-                dia.isoweekday()
-            )
-
-            ocupadas = DoctorRepository.obtener_citas_ocupadas(
-                id_doctor,
-                inicio_dia.isoformat(),
-                fin_dia.isoformat()
-            )
+            if duracion <= timedelta(0):
+                continue
 
             intervalos = [
                 (
@@ -86,12 +77,12 @@ class DisponibilidadService:
                         )
                     )
                 )
-                for cita in ocupadas
+                for cita in doctor["ocupadas"]
             ]
 
             disponibles = {}
 
-            for horario in horarios:
+            for horario in doctor["horarios"]:
 
                 inicio = datetime.combine(
                     dia,

@@ -94,3 +94,20 @@ class DoctorRepository:
             .gt("fecha_fin", inicio)
             .execute()
         ).data
+
+    @staticmethod
+    def obtener_datos_disponibilidad(id_sede, id_especialidad, dia, inicio, fin):
+        return get_supabase_admin().rpc(
+            "midoc_disponibilidad",
+            {
+                "p_sede": id_sede, "p_especialidad": id_especialidad,
+                "p_dia": dia, "p_inicio": inicio, "p_fin": fin,
+            },
+        ).execute().data
+
+
+    @staticmethod
+    def obtener_tarifa_web(nombre):
+        return get_supabase_admin().rpc(
+            "midoc_tarifa_web", {"p_nombre": nombre}
+        ).execute().data

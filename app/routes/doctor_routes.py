@@ -9,6 +9,8 @@ from flask import (
     request
 )
 
+from jwt import InvalidTokenError, PyJWKClientError, PyJWKClientConnectionError
+from supabase_auth.errors import AuthApiError
 from werkzeug.exceptions import HTTPException
 
 from app.services.security_service import SecurityService
@@ -104,12 +106,16 @@ def _obtener_doctor_autenticado():
             partes[1]
         )
 
-    except Exception:
-
-        abort(
-            401,
-            description="Sesion invalida"
-        )
+    except PyJWKClientConnectionError as error:
+        raise RepositorioDoctorNoDisponible("Autenticación no disponible") from error
+    except AuthApiError as error:
+        if error.status not in (400, 401, 403, 404):
+            raise RepositorioDoctorNoDisponible("Autenticación no disponible") from error
+        abort(401, description="Sesion invalida")
+    except (InvalidTokenError, PyJWKClientError):
+        abort(401, description="Sesion invalida")
+    except Exception as error:
+        raise RepositorioDoctorNoDisponible("No se pudo validar la sesión") from error
 
     if not isinstance(usuario, Mapping):
 
@@ -120,6 +126,7 @@ def _obtener_doctor_autenticado():
 
     if (
         usuario.get("rol") != "DOCTOR"
+        or request.headers.get("X-MiDoc-Perfil", "DOCTOR") != "DOCTOR"
         or usuario.get("activo") is not True
     ):
 
@@ -128,19 +135,7 @@ def _obtener_doctor_autenticado():
             description="Cuenta no autorizada"
         )
 
-    try:
-
-        id_doctor = (
-            AgendaDoctorRepository.obtener_id_doctor(
-                usuario["id_usuario"]
-            )
-        )
-
-    except Exception as error:
-
-        raise RepositorioDoctorNoDisponible(
-            "No se pudo consultar el doctor"
-        ) from error
+    id_doctor = usuario.get("id_doctor")
 
     if not id_doctor:
 

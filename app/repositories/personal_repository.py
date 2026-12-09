@@ -68,11 +68,15 @@ class PersonalRepository:
         return (
             get_supabase_admin()
             .rpc(
-                "confirmar_pago_consulta",
+                "midoc_confirmar_pago_presencial",
                 {
-                    "p_id_consulta": id_consulta,
-                    "p_id_usuario": id_usuario
+                    "p_consulta": id_consulta,
+                    "p_actor": id_usuario
                 }
             )
             .execute()
         ).data
+
+    @staticmethod
+    def crear_cliente(datos):
+        return get_supabase_admin().rpc("midoc_crear_cliente", datos).execute().data

@@ -1,3 +1,9 @@
+from uuid import UUID
+
+from postgrest.exceptions import APIError
+
+from app.services.personal_service import PersonalService
+from app.repositories.consulta_repository import ConsultaRepository
 from datetime import datetime
 
 from flask import Blueprint, jsonify, request, g
@@ -70,8 +76,8 @@ def perfil():
 @requiere_autenticacion("CLIENTE")
 def consultas():
     try:
-        resultado = ClienteService.listar_consultas(
-            g.usuario["id_usuario"]
+        resultado = ConsultaRepository.listar_por_cliente(
+            g.usuario["id_cliente"]
         )
 
         return jsonify(resultado), 200
@@ -86,8 +92,8 @@ def consultas():
 @requiere_autenticacion("CLIENTE")
 def citas():
     try:
-        resultado = ClienteService.listar_citas(
-            g.usuario["id_usuario"]
+        resultado = CitaRepository.listar_por_cliente(
+            g.usuario["id_cliente"]
         )
 
         return jsonify(resultado), 200
@@ -183,6 +189,58 @@ def disponibilidad():
         return jsonify({
             "error": "No se pudo obtener la disponibilidad"
         }), 500
+
+
+@cliente_bp.get("/tarifa-web")
+@requiere_autenticacion("CLIENTE")
+def tarifa_web():
+    id_sede = request.args.get("idSede", type=int)
+    id_especialidad = request.args.get("idEspecialidad", type=int)
+    if not id_sede or id_sede <= 0 or not id_especialidad or id_especialidad <= 0:
+        return jsonify({"error": "Selecciona sede y especialidad"}), 400
+
+    especialidad = next((
+        item for item in DoctorRepository.listar_especialidades(id_sede)
+        if item["id_especialidad"] == id_especialidad
+    ), None)
+    if not especialidad:
+        return jsonify({"error": "Especialidad no disponible"}), 404
+    return jsonify({"precio": DoctorRepository.obtener_tarifa_web(especialidad["nombre"])})
+
+
+@cliente_bp.post("/citas/web")
+@requiere_autenticacion("CLIENTE")
+def agendar_web():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Datos de reserva inválidos"}), 400
+    try:
+        solicitud = str(UUID(data["solicitud"]))
+        precio = data["precio"]
+        if type(precio) not in (float, int) or precio not in (30, 38, 65):
+            raise ValueError("Precio inválido")
+        parametros = {
+            "p_actor": g.usuario["id_usuario"],
+            "p_solicitud": solicitud,
+            "p_sede": PersonalService.validar_id(data["idSede"]),
+            "p_especialidad": PersonalService.validar_id(data["idEspecialidad"]),
+            "p_doctor": PersonalService.validar_id(data["idDoctor"]),
+            "p_inicio": PersonalService.validar_fecha(data["fechaInicio"]),
+            "p_precio": precio,
+        }
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return jsonify({"error": "Datos de reserva inválidos"}), 400
+
+    try:
+        return jsonify(CitaRepository.reservar_web(parametros)), 201
+    except APIError as error:
+        if error.code in ("22023", "23P01", "23505", "P0002"):
+            return jsonify({
+                "error": "La tarifa o el horario cambió. Vuelve a consultar disponibilidad."
+            }), 409
+        return jsonify({"error": "No se pudo verificar la reserva. Reintenta la misma operación."}), 503
+    except Exception:
+        return jsonify({"error": "No se pudo verificar la reserva. Reintenta la misma operación."}), 503
 
 
 @cliente_bp.post("/citas")

@@ -36,50 +36,24 @@ class CitaRepository:
 
         supabase = get_supabase_admin()
 
-        compras = (
-            supabase.table("compra")
-            .select("id_compra")
-            .eq("id_cliente", id_cliente)
-            .execute()
-        ).data
-
-        ids_compras = [
-            compra["id_compra"]
-            for compra in compras
-        ]
-
-        if not ids_compras:
-            return []
-
-        consultas = (
-            supabase.table("consulta")
-            .select("id_consulta")
-            .in_("id_compra", ids_compras)
-            .execute()
-        ).data
-
-        ids_consultas = [
-            consulta["id_consulta"]
-            for consulta in consultas
-        ]
-
-        if not ids_consultas:
-            return []
-
-        return (
+        citas = (
             supabase.table("cita")
             .select(
                 "*,sede(nombre,direccion),"
                 "doctor(id_doctor,"
                 "usuario(nombres,apellidos),"
                 "especialidad(nombre)),"
-                "consulta(precio,estado_pago,"
-                "fecha_vencimiento)"
+                "consulta!inner(precio,estado_pago,"
+                "fecha_vencimiento,compra!inner(id_cliente))"
             )
-            .in_("id_consulta", ids_consultas)
+            .eq("consulta.compra.id_cliente", id_cliente)
             .order("fecha_inicio", desc=True)
             .execute()
         ).data
+
+        for cita in citas:
+            cita["consulta"].pop("compra", None)
+        return citas
 
     @staticmethod
     def reprogramar(
@@ -170,3 +144,9 @@ class CitaRepository:
             .rpc(funcion, parametros)
             .execute()
         ).data
+
+    @staticmethod
+    def reservar_web(parametros):
+        return get_supabase_admin().rpc(
+            "midoc_reservar_web", parametros
+        ).execute().data

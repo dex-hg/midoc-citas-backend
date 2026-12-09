@@ -1,3 +1,6 @@
+from jwt import InvalidTokenError
+from supabase_auth.errors import AuthApiError
+
 from flask import Blueprint, jsonify, request
 
 from app.config.supabase import get_supabase
@@ -48,7 +51,7 @@ def renovar_sesion():
             }), 401
 
         usuario = SecurityService.obtener_usuario(
-            sesion.access_token
+            sesion.access_token, respuesta.user
         )
 
         if not usuario:
@@ -73,8 +76,13 @@ def renovar_sesion():
 
         return resultado, 200
 
+    except (AuthApiError, InvalidTokenError) as error:
+        if isinstance(error, AuthApiError) and error.status not in (400, 401, 403, 404):
+            return jsonify({"error": "Autenticación no disponible"}), 503
+        return jsonify({"error": "Sesion expirada"}), 401
+
     except Exception:
 
         return jsonify({
             "error": "No se pudo renovar la sesion"
-        }), 401
+        }), 503

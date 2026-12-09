@@ -25,39 +25,9 @@ class ConsultaRepository:
             "actualizar_consultas_vencidas"
         ).execute()
 
-        compras = (
-            supabase.table("compra")
-            .select("*,consulta(*)")
-            .eq("id_cliente", id_cliente)
-            .order("fecha_compra", desc=True)
-            .execute()
-        ).data
-
-        consultas = []
-
-        for compra in compras:
-            for consulta in compra.get("consulta") or []:
-
-                consulta["fecha_compra"] = compra["fecha_compra"]
-                consulta["canal"] = compra["canal"]
-
-                conteo = (
-                    supabase
-                    .table("v_reprogramaciones_consulta")
-                    .select("*")
-                    .eq("id_consulta", consulta["id_consulta"])
-                    .limit(1)
-                    .execute()
-                ).data
-
-                consulta["reprogramaciones_restantes"] = (
-                    conteo[0]["reprogramaciones_restantes"]
-                    if conteo else 2
-                )
-
-                consultas.append(consulta)
-
-        return consultas
+        return supabase.rpc(
+            "midoc_consultas_cliente", {"p_id_cliente": id_cliente}
+        ).execute().data
 
     @staticmethod
     def buscar_por_id(id_consulta):

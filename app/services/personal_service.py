@@ -1,11 +1,14 @@
 import re
 
 from datetime import datetime, date, timedelta, timezone
+
+from postgrest.exceptions import APIError
 from app.repositories.personal_repository import PersonalRepository
 from app.repositories.consulta_repository import ConsultaRepository
 from app.repositories.cita_repository import CitaRepository
 from app.repositories.doctor_repository import DoctorRepository
 from app.services.disponibilidad_service import DisponibilidadService
+from app.services.auth_service import AuthService
 
 
 class PersonalService:
@@ -34,6 +37,40 @@ class PersonalService:
                 cliente["id_cliente"]
             )
         }
+
+    @staticmethod
+    def crear_cliente(usuario, data):
+        dni = data.get("dni")
+        correo = AuthService.validar_correo(data.get("correo"))
+        if not AuthService.validar_dni(dni)["valido"] or not correo["valido"]:
+            raise ValueError("DNI o correo inválido")
+
+        datos = {"p_actor": usuario["id_usuario"], "p_dni": dni.strip(),
+                 "p_correo": correo["correo"]}
+        for campo in ("nombres", "apellidos"):
+            valor = data.get(campo)
+            if not isinstance(valor, str) or not 1 <= len(valor.strip()) <= 100:
+                raise ValueError(f"Ingresa {campo} válidos")
+            datos[f"p_{campo}"] = valor.strip()
+
+        telefono = data.get("telefono") or None
+        if telefono is not None and (
+            not isinstance(telefono, str) or not re.fullmatch(r"[0-9+ ()-]{6,20}", telefono)
+        ):
+            raise ValueError("Teléfono inválido")
+        try:
+            nacimiento = date.fromisoformat(data.get("fechaNacimiento"))
+        except (TypeError, ValueError) as error:
+            raise ValueError("Fecha de nacimiento inválida") from error
+        if nacimiento >= datetime.now(PersonalService.LIMA).date():
+            raise ValueError("Fecha de nacimiento inválida")
+        datos.update(p_telefono=telefono, p_fecha_nacimiento=nacimiento.isoformat())
+        try:
+            return {"id_cliente": PersonalRepository.crear_cliente(datos)}
+        except APIError as error:
+            if error.code == "23505":
+                raise ValueError("El DNI o correo ya está registrado") from error
+            raise
 
     @staticmethod
     def registrar_compra(usuario, data):
@@ -199,6 +236,8 @@ class PersonalService:
 
         if motivo is not None:
             motivo = motivo.strip() or None
+            if motivo and len(motivo) > 250:
+                raise ValueError("El motivo supera los 250 caracteres")
 
         return causa, motivo
 

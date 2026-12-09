@@ -5,6 +5,7 @@ from uuid import uuid4
 from datetime import datetime, timezone, timedelta
 
 from PIL import Image, ImageOps
+from postgrest.exceptions import APIError
 
 from app.repositories.pago_repository import PagoRepository
 
@@ -134,6 +135,8 @@ class PagoService:
             )
 
         if consulta["estado_pago"] == "PAGADA":
+            if consulta.get("numero_operacion") == numero_operacion and consulta.get("voucher_url"):
+                return {"exito": True, "id_consulta": id_consulta, "estado_pago": "PAGADA"}
             raise ValueError(
                 "La consulta ya esta pagada"
             )
@@ -169,12 +172,31 @@ class PagoService:
             contenido
         )
 
-        return PagoRepository.confirmar_pago_bcp(
-            id_consulta,
-            usuario["id_usuario"],
-            numero_operacion,
-            ruta
-        )
+        try:
+            resultado = PagoRepository.confirmar_pago_bcp(
+                id_consulta, usuario["id_usuario"], numero_operacion, ruta
+            )
+        except APIError as error:
+            # A PostgreSQL rejection confirms the transaction was rolled back.
+            if error.code in ("22023", "23505", "23514", "42501", "P0001", "P0002"):
+                PagoService.limpiar_voucher_rechazado(ruta)
+            raise
+
+        if not isinstance(resultado, dict) or resultado.get("exito") is not True:
+            # The returned state can be ambiguous. Preserve evidence until reconciled.
+            raise ValueError("No se pudo verificar el registro del pago")
+
+        if resultado.get("reutilizado"):
+            PagoService.limpiar_voucher_rechazado(ruta)
+        return resultado
+
+    @staticmethod
+    def limpiar_voucher_rechazado(ruta):
+        try:
+            PagoRepository.eliminar_voucher(ruta)
+        except Exception:
+            from flask import current_app
+            current_app.logger.warning("No se pudo eliminar un voucher rechazado")
 
     @staticmethod
     def obtener_voucher(usuario, id_consulta):
@@ -188,7 +210,8 @@ class PagoService:
                 "Consulta no encontrada"
             )
 
-        if usuario["rol"] == "PROMOTOR_BCP":
+        perfil = usuario.get("perfil_operativo", usuario["rol"])
+        if perfil == "PROMOTOR_BCP":
 
             if (
                 evidencia["compra"]["registrado_por"]
@@ -198,7 +221,7 @@ class PagoService:
                     "Compra no autorizada"
                 )
 
-        elif usuario["rol"] not in (
+        elif perfil not in (
             "RECEPCION",
             "ADMINISTRADOR"
         ):

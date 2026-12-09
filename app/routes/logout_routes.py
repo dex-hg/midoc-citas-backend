@@ -1,10 +1,9 @@
-import httpx
-
 from flask import Blueprint, jsonify, request
 
 from app.config.supabase import (
     SUPABASE_URL,
-    SUPABASE_KEY
+    SUPABASE_KEY,
+    cliente_http_supabase
 )
 
 
@@ -34,17 +33,18 @@ def cerrar_sesion():
 
     try:
 
-        respuesta = httpx.post(
-            f"{SUPABASE_URL.rstrip('/')}/auth/v1/logout",
-            params={
-                "scope": "local"
-            },
-            headers={
-                "apikey": SUPABASE_KEY,
-                "Authorization": f"Bearer {partes[1]}"
-            },
-            timeout=10.0
-        )
+        with cliente_http_supabase() as cliente:
+            respuesta = cliente.post(
+                f"{SUPABASE_URL.rstrip('/')}/auth/v1/logout",
+                params={
+                    "scope": "local"
+                },
+                headers={
+                    "apikey": SUPABASE_KEY,
+                    "Authorization": f"Bearer {partes[1]}"
+                },
+                timeout=10.0
+            )
 
         if respuesta.status_code in (200, 204):
 

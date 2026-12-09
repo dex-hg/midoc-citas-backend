@@ -1,8 +1,13 @@
+import atexit
 import os
+from functools import lru_cache
+
+import httpx
 
 from dotenv import load_dotenv
 from flask import g, has_request_context
 from supabase import create_client, Client
+from supabase.lib.client_options import SyncClientOptions
 
 from app.config.rendimiento import medir
 
@@ -16,6 +21,34 @@ load_dotenv()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+
+
+@lru_cache(maxsize=1)
+def _pool_http():
+    pool = httpx.HTTPTransport(
+        limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+    )
+    atexit.register(pool.close)
+    return pool
+
+
+class _TransporteCompartido(httpx.BaseTransport):
+    def handle_request(self, request):
+        return _pool_http().handle_request(request)
+
+
+def cliente_http_supabase():
+    return httpx.Client(transport=_TransporteCompartido(), timeout=20.0)
+
+
+def _crear_cliente(key):
+    return create_client(
+        SUPABASE_URL, key,
+        options=SyncClientOptions(
+            auto_refresh_token=False,
+            httpx_client=cliente_http_supabase(),
+        ),
+    )
 
 
 # ==========================================
@@ -32,10 +65,7 @@ def get_supabase() -> Client:
 
     with medir("supabase.crear_cliente"):
 
-        return create_client(
-            SUPABASE_URL,
-            SUPABASE_KEY
-        )
+        return _crear_cliente(SUPABASE_KEY)
 
 
 # ==========================================
@@ -76,10 +106,7 @@ def get_supabase_admin() -> Client:
 
     with medir("supabase.crear_cliente_admin"):
 
-        cliente = create_client(
-            SUPABASE_URL,
-            service_key
-        )
+        cliente = _crear_cliente(service_key)
 
     if has_request_context():
 

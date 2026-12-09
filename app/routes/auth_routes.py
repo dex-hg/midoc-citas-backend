@@ -1,8 +1,8 @@
+from app.services.security_service import SecurityService
 from flask import Blueprint, jsonify, request
 
 from app.config.supabase import (
-    get_supabase,
-    get_supabase_admin
+    get_supabase
 )
 
 from app.repositories.usuario_repository import UsuarioRepository
@@ -120,43 +120,11 @@ def login():
                 "error": "DNI o contraseña incorrectos"
             }), 401
 
-        admin = get_supabase_admin()
-
-        respuesta_usuario = (
-            admin.table("usuario")
-            .select(
-                "id_usuario,nombres,apellidos,"
-                "id_rol,activo,auth_user_id"
-            )
-            .eq("id_usuario", usuario["id_usuario"])
-            .single()
-            .execute()
+        datos_usuario = SecurityService.obtener_usuario(
+            respuesta_auth.session.access_token, auth_user
         )
-
-        datos_usuario = respuesta_usuario.data
-
-        if (
-            not datos_usuario
-            or datos_usuario.get("activo") is not True
-            or str(datos_usuario.get("auth_user_id"))
-               != str(auth_user.id)
-        ):
-            return jsonify({
-                "error": "No se puede acceder a esta cuenta"
-            }), 403
-
-        rol = UsuarioRepository.obtener_rol(
-            datos_usuario["id_rol"]
-        )
-
-        perfiles = AuthService.obtener_perfiles_por_rol(
-            rol
-        )
-
-        if not perfiles:
-            return jsonify({
-                "error": "La cuenta no tiene perfiles autorizados"
-            }), 403
+        if not datos_usuario:
+            return jsonify({"error": "Cuenta no autorizada"}), 403
 
         return jsonify({
             "mensaje": "Inicio de sesión exitoso",
@@ -174,8 +142,8 @@ def login():
                 "dni": dni,
                 "nombres": datos_usuario["nombres"],
                 "apellidos": datos_usuario["apellidos"],
-                "rol": rol,
-                "perfiles": perfiles
+                "rol": datos_usuario["rol"],
+                "perfiles": datos_usuario["perfiles"]
             }
 
         }), 200
